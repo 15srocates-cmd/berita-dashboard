@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Berita PKS</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#3b82f6; --border:#334155; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 24px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; }
+  .badge { font-size:12px; color:var(--muted); }
+  main { padding:16px 24px; max-width:1400px; margin:0 auto; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .card .label { font-size:12px; color:var(--muted); }
+  .card .value { font-size:24px; font-weight:700; margin-top:4px; }
+  .filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:16px; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px; }
+  .filters label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
+  .filters input, .filters select { width:100%; padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:#0b1220; color:var(--text); }
+  .charts { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+  .chart-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px; }
+  .chart-card h3 { margin:0 0 8px; font-size:14px; color:var(--muted); }
+  canvas { max-height:260px; }
+  .table-wrap { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:8px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; cursor:pointer; user-select:none; position:sticky; top:0; background:var(--card); }
+  tr:hover td { background:#0b1220; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  .score { display:inline-block; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:600; }
+  .s-high { background:#16a34a33; color:#4ade80; }
+  .s-mid { background:#ca8a0433; color:#facc15; }
+  .s-low { background:#dc262633; color:#f87171; }
+  .bot-badge { font-size:11px; padding:2px 6px; border-radius:4px; }
+  .bot-pks { background:#7c3aed33; color:#a78bfa; }
+  .bot-skb { background:#0891b233; color:#22d3ee; }
+  .empty { text-align:center; padding:40px; color:var(--muted); }
+  .loading { text-align:center; padding:40px; color:var(--muted); }
+  @media (max-width:768px){ .charts { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>📰 Dashboard Berita PKS</h1>
+  <span class="badge" id="lastUpdate">memuat data...</span>
+</header>
+<main>
+  <div class="cards" id="cards"></div>
+  <div class="filters">
+    <div><label>Bot</label><select id="fBot"><option value="">Semua</option><option value="dpp-pks">DPP PKS</option><option value="sukabumi">Sukabumi</option></select></div>
+    <div><label>Kategori</label><select id="fCat"><option value="">Semua</option></select></div>
+    <div><label>Sumber</label><select id="fSrc"><option value="">Semua</option></select></div>
+    <div><label>Skor min</label><input type="number" id="fScore" min="1" max="10" placeholder="1"></div>
+    <div><label>Dari tanggal</label><input type="date" id="fFrom"></div>
+    <div><label>Sampai tanggal</label><input type="date" id="fTo"></div>
+    <div><label>Cari judul</label><input type="text" id="fSearch" placeholder="kata kunci..."></div>
+  </div>
+  <div class="charts">
+    <div class="chart-card"><h3>Artikel per hari</h3><canvas id="cDay"></canvas></div>
+    <div class="chart-card"><h3>Per kategori</h3><canvas id="cCat"></canvas></div>
+    <div class="chart-card"><h3>Per sumber (top 10)</h3><canvas id="cSrc"></canvas></div>
+    <div class="chart-card"><h3>Distribusi skor</h3><canvas id="cScore"></canvas></div>
+  </div>
+  <div class="table-wrap">
+    <table id="tbl">
+      <thead><tr>
+        <th data-key="sent">Dikirim</th>
+        <th data-key="bot">Bot</th>
+        <th data-key="title">Judul</th>
+        <th data-key="category">Kategori</th>
+        <th data-key="score">Skor</th>
+        <th data-key="source">Sumber</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="empty" id="empty" style="display:none">Tidak ada artikel sesuai filter.</div>
+</main>
+<script>
+const SOURCES = [
+  { bot:'dpp-pks', url:'https://raw.githubusercontent.com/15srocates-cmd/berita-dpp-pks/main/docs/data.json' },
+  { bot:'sukabumi', url:'https://raw.githubusercontent.com/15srocates-cmd/news-agent/main/docs/data.json' },
+];
+let all = [];
+let sortKey='sent', sortDir=-1;
+let charts = {};
+
+async function load() {
+  const results = await Promise.allSettled(SOURCES.map(s=>fetch(s.url).then(r=>r.ok?r.json():[]).catch(()=>[])));
+  all = [];
+  results.forEach((r,i)=>{
+    const arr = r.status==='fulfilled' && Array.isArray(r.value) ? r.value : [];
+    arr.forEach(a=>{ if(!a.bot) a.bot=SOURCES[i].bot; all.push(a); });
+  });
+  const seen=new Set(); all=all.filter(a=>{ if(seen.has(a.link)) return false; seen.add(a.link); return true; });
+  all.sort((a,b)=> (b.sent||'').localeCompare(a.sent||''));
+  initFilters();
+  render();
+  document.getElementById('lastUpdate').textContent = 'Terakhir dimuat: '+new Date().toLocaleString('id-ID')+' · '+all.length+' artikel';
+}
+
+function initFilters() {
+  const cats=[...new Set(all.map(a=>a.category).filter(Boolean))].sort();
+  const srcs=[...new Set(all.map(a=>a.source).filter(Boolean))].sort();
+  const fc=document.getElementById('fCat'), fs=document.getElementById('fSrc');
+  cats.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;fc.appendChild(o);});
+  srcs.forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;fs.appendChild(o);});
+}
+
+function filtered() {
+  const bot=document.getElementById('fBot').value;
+  const cat=document.getElementById('fCat').value;
+  const src=document.getElementById('fSrc').value;
+  const sc=parseInt(document.getElementById('fScore').value)||0;
+  const from=document.getElementById('fFrom').value;
+  const to=document.getElementById('fTo').value;
+  const q=document.getElementById('fSearch').value.toLowerCase().trim();
+  return all.filter(a=>{
+    if(bot && a.bot!==bot) return false;
+    if(cat && a.category!==cat) return false;
+    if(src && a.source!==src) return false;
+    if(sc && (a.score||0)<sc) return false;
+    const d=(a.sent||'').slice(0,10);
+    if(from && d<from) return false;
+    if(to && d>to) return false;
+    if(q && !(a.title||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function scoreClass(s){ if(s>=8) return 's-high'; if(s>=5) return 's-mid'; return 's-low'; }
+function botClass(b){ return b==='dpp-pks'?'bot-pks':'bot-skb'; }
+function botLabel(b){ return b==='dpp-pks'?'DPP PKS':'Sukabumi'; }
+
+function render() {
+  const data=filtered().sort((a,b)=>{
+    const va=a[sortKey]||'', vb=b[sortKey]||'';
+    return sortDir*(String(va).localeCompare(String(vb)));
+  });
+  const total=data.length;
+  const pks=data.filter(a=>a.bot==='dpp-pks').length;
+  const skb=data.filter(a=>a.bot==='sukabumi').length;
+  const avg= total? (data.reduce((s,a)=>s+(a.score||0),0)/total).toFixed(1):'0';
+  const last = data.length? new Date(data[0].sent).toLocaleDateString('id-ID'):'-';
+  document.getElementById('cards').innerHTML = `
+    <div class="card"><div class="label">Total artikel</div><div class="value">${total}</div></div>
+    <div class="card"><div class="label">DPP PKS</div><div class="value">${pks}</div></div>
+    <div class="card"><div class="label">Sukabumi</div><div class="value">${skb}</div></div>
+    <div class="card"><div class="label">Rata-rata skor</div><div class="value">${avg}</div></div>
+    <div class="card"><div class="label">Terbaru</div><div class="value" style="font-size:14px">${last}</div></div>
+  `;
+  const tb=document.getElementById('tbody');
+  if(!data.length){ tb.innerHTML=''; document.getElementById('empty').style.display='block'; }
+  else {
+    document.getElementById('empty').style.display='none';
+    tb.innerHTML = data.map(a=>`<tr>
+      <td>${(a.sent||'').slice(0,16).replace('T',' ')}</td>
+      <td><span class="bot-badge ${botClass(a.bot)}">${botLabel(a.bot)}</span></td>
+      <td><a href="${a.link}" target="_blank" rel="noopener">${escapeHtml(a.title||'')}</a><br><span style="color:var(--muted);font-size:11px">${escapeHtml((a.summary||'').slice(0,120))}</span></td>
+      <td>${escapeHtml(a.category||'-')}</td>
+      <td><span class="score ${scoreClass(a.score||0)}">${a.score||'-'}</span></td>
+      <td>${escapeHtml(a.source||'-')}</td>
+    </tr>`).join('');
+  }
+  renderCharts(data);
+}
+
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function renderCharts(data) {
+  const byDay={};
+  data.forEach(a=>{ const d=(a.sent||'').slice(0,10); byDay[d]=(byDay[d]||0)+1; });
+  const days=Object.keys(byDay).sort();
+  upsertChart('cDay','line',days,days.map(d=>byDay[d]));
+  const byCat={};
+  data.forEach(a=>{ const c=a.category||'Lainnya'; byCat[c]=(byCat[c]||0)+1; });
+  const cats=Object.keys(byCat).sort((a,b)=>byCat[b]-byCat[a]);
+  upsertChart('cCat','bar',cats,cats.map(c=>byCat[c]));
+  const bySrc={};
+  data.forEach(a=>{ const s=a.source||'?'; bySrc[s]=(bySrc[s]||0)+1; });
+  const srcs=Object.keys(bySrc).sort((a,b)=>bySrc[b]-bySrc[a]).slice(0,10);
+  upsertChart('cSrc','bar',srcs,srcs.map(s=>bySrc[s]));
+  const buckets={1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0,9:0,10:0};
+  data.forEach(a=>{ const s=Math.min(10,Math.max(1,a.score||5)); buckets[s]++; });
+  upsertChart('cScore','bar',Object.keys(buckets),Object.values(buckets));
+}
+
+function upsertChart(id,type,labels,data) {
+  const ctx=document.getElementById(id);
+  if(charts[id]) charts[id].destroy();
+  charts[id]=new Chart(ctx,{type,data:{labels,datasets:[{data,backgroundColor:'#3b82f6',borderColor:'#3b82f6',fill:type==='line'?false:true,tension:.3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#94a3b8',maxRotation:45},grid:{color:'#334155'}},y:{ticks:{color:'#94a3b8'},grid:{color:'#334155'},beginAtZero:true}}}});
+}
+
+document.querySelectorAll('th[data-key]').forEach(th=>{
+  th.addEventListener('click',()=>{ const k=th.dataset.key; if(sortKey===k) sortDir*=-1; else {sortKey=k;sortDir=-1;} render(); });
+});
+['fBot','fCat','fSrc','fScore','fFrom','fTo','fSearch'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',render);
+  document.getElementById(id).addEventListener('change',render);
+});
+load();
+</script>
+</body>
+</html>
