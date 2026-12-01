@@ -54,7 +54,6 @@
     <div><label>Bot</label><select id="fBot"><option value="">Semua</option><option value="dpp-pks">DPP PKS</option><option value="sukabumi">Sukabumi</option></select></div>
     <div><label>Kategori</label><select id="fCat"><option value="">Semua</option></select></div>
     <div><label>Sumber</label><select id="fSrc"><option value="">Semua</option></select></div>
-    <div><label>Skor min</label><input type="number" id="fScore" min="1" max="10" placeholder="1"></div>
     <div><label>Dari tanggal</label><input type="date" id="fFrom"></div>
     <div><label>Sampai tanggal</label><input type="date" id="fTo"></div>
     <div><label>Cari judul</label><input type="text" id="fSearch" placeholder="kata kunci..."></div>
@@ -63,7 +62,6 @@
     <div class="chart-card"><h3>Artikel per hari</h3><canvas id="cDay"></canvas></div>
     <div class="chart-card"><h3>Per kategori</h3><canvas id="cCat"></canvas></div>
     <div class="chart-card"><h3>Per sumber (top 10)</h3><canvas id="cSrc"></canvas></div>
-    <div class="chart-card"><h3>Distribusi skor</h3><canvas id="cScore"></canvas></div>
   </div>
   <div class="table-wrap">
     <table id="tbl">
@@ -72,7 +70,6 @@
         <th data-key="bot">Bot</th>
         <th data-key="title">Judul</th>
         <th data-key="category">Kategori</th>
-        <th data-key="score">Skor</th>
         <th data-key="source">Sumber</th>
       </tr></thead>
       <tbody id="tbody"></tbody>
@@ -115,7 +112,6 @@ function filtered() {
   const bot=document.getElementById('fBot').value;
   const cat=document.getElementById('fCat').value;
   const src=document.getElementById('fSrc').value;
-  const sc=parseInt(document.getElementById('fScore').value)||0;
   const from=document.getElementById('fFrom').value;
   const to=document.getElementById('fTo').value;
   const q=document.getElementById('fSearch').value.toLowerCase().trim();
@@ -123,7 +119,6 @@ function filtered() {
     if(bot && a.bot!==bot) return false;
     if(cat && a.category!==cat) return false;
     if(src && a.source!==src) return false;
-    if(sc && (a.score||0)<sc) return false;
     const d=(a.sent||'').slice(0,10);
     if(from && d<from) return false;
     if(to && d>to) return false;
@@ -144,13 +139,11 @@ function render() {
   const total=data.length;
   const pks=data.filter(a=>a.bot==='dpp-pks').length;
   const skb=data.filter(a=>a.bot==='sukabumi').length;
-  const avg= total? (data.reduce((s,a)=>s+(a.score||0),0)/total).toFixed(1):'0';
   const last = data.length? new Date(data[0].sent).toLocaleDateString('id-ID'):'-';
   document.getElementById('cards').innerHTML = `
     <div class="card"><div class="label">Total artikel</div><div class="value">${total}</div></div>
     <div class="card"><div class="label">DPP PKS</div><div class="value">${pks}</div></div>
     <div class="card"><div class="label">Sukabumi</div><div class="value">${skb}</div></div>
-    <div class="card"><div class="label">Rata-rata skor</div><div class="value">${avg}</div></div>
     <div class="card"><div class="label">Terbaru</div><div class="value" style="font-size:14px">${last}</div></div>
   `;
   const tb=document.getElementById('tbody');
@@ -162,7 +155,6 @@ function render() {
       <td><span class="bot-badge ${botClass(a.bot)}">${botLabel(a.bot)}</span></td>
       <td><a href="${a.link}" target="_blank" rel="noopener">${escapeHtml(a.title||'')}</a><br><span style="color:var(--muted);font-size:11px">${escapeHtml((a.summary||'').slice(0,120))}</span></td>
       <td>${escapeHtml(a.category||'-')}</td>
-      <td><span class="score ${scoreClass(a.score||0)}">${a.score||'-'}</span></td>
       <td>${escapeHtml(a.source||'-')}</td>
     </tr>`).join('');
   }
@@ -184,9 +176,6 @@ function renderCharts(data) {
   data.forEach(a=>{ const s=a.source||'?'; bySrc[s]=(bySrc[s]||0)+1; });
   const srcs=Object.keys(bySrc).sort((a,b)=>bySrc[b]-bySrc[a]).slice(0,10);
   upsertChart('cSrc','bar',srcs,srcs.map(s=>bySrc[s]));
-  const buckets={1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0,9:0,10:0};
-  data.forEach(a=>{ const s=Math.min(10,Math.max(1,a.score||5)); buckets[s]++; });
-  upsertChart('cScore','bar',Object.keys(buckets),Object.values(buckets));
 }
 
 function upsertChart(id,type,labels,data) {
@@ -198,7 +187,7 @@ function upsertChart(id,type,labels,data) {
 document.querySelectorAll('th[data-key]').forEach(th=>{
   th.addEventListener('click',()=>{ const k=th.dataset.key; if(sortKey===k) sortDir*=-1; else {sortKey=k;sortDir=-1;} render(); });
 });
-['fBot','fCat','fSrc','fScore','fFrom','fTo','fSearch'].forEach(id=>{
+['fBot','fCat','fSrc','fFrom','fTo','fSearch'].forEach(id=>{
   document.getElementById(id).addEventListener('input',render);
   document.getElementById(id).addEventListener('change',render);
 });
