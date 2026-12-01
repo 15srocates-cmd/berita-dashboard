@@ -60,7 +60,6 @@
   </div>
   <div class="charts">
     <div class="chart-card"><h3>Artikel per hari</h3><canvas id="cDay"></canvas></div>
-    <div class="chart-card"><h3>Per kategori</h3><canvas id="cCat"></canvas></div>
     <div class="chart-card"><h3>Per sumber (top 10)</h3><canvas id="cSrc"></canvas></div>
   </div>
   <div class="table-wrap">
@@ -168,10 +167,6 @@ function renderCharts(data) {
   data.forEach(a=>{ const d=(a.sent||'').slice(0,10); byDay[d]=(byDay[d]||0)+1; });
   const days=Object.keys(byDay).sort();
   upsertChart('cDay','line',days,days.map(d=>byDay[d]));
-  const byCat={};
-  data.forEach(a=>{ const c=a.category||'Lainnya'; byCat[c]=(byCat[c]||0)+1; });
-  const cats=Object.keys(byCat).sort((a,b)=>byCat[b]-byCat[a]);
-  upsertChart('cCat','bar',cats,cats.map(c=>byCat[c]));
   const bySrc={};
   data.forEach(a=>{ const s=a.source||'?'; bySrc[s]=(bySrc[s]||0)+1; });
   const srcs=Object.keys(bySrc).sort((a,b)=>bySrc[b]-bySrc[a]).slice(0,10);
