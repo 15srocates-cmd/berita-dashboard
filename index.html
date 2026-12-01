@@ -75,8 +75,12 @@
     </table>
   </div>
   <div class="empty" id="empty" style="display:none">Tidak ada artikel sesuai filter.</div>
+
+  <h2 style="margin:24px 0 8px;font-size:16px;color:var(--muted)">Rilis Pers DPD PKS Kota Sukabumi</h2>
+  <div id="rilisList" class="table-wrap" style="margin-bottom:12px"><div class="loading">memuat rilis...</div></div>
+  <div id="rilisPreview" class="table-wrap" style="display:none;padding:16px"></div>
 </main>
-<script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 const SOURCES = [
   { bot:'dpp-pks', url:'https://raw.githubusercontent.com/15srocates-cmd/berita-dpp-pks/main/docs/data.json' },
   { bot:'sukabumi', url:'https://raw.githubusercontent.com/15srocates-cmd/news-agent/main/docs/data.json' },
@@ -186,7 +190,44 @@ document.querySelectorAll('th[data-key]').forEach(th=>{
   document.getElementById(id).addEventListener('input',render);
   document.getElementById(id).addEventListener('change',render);
 });
+
+const RILIS_INDEX = 'https://raw.githubusercontent.com/15srocates-cmd/berita-dpp-pks/main/docs/rilis/index.json';
+const RILIS_BASE = 'https://raw.githubusercontent.com/15srocates-cmd/berita-dpp-pks/main/docs/rilis/';
+let rilisData = [];
+async function loadRilis() {
+  const box = document.getElementById('rilisList');
+  try {
+    const r = await fetch(RILIS_INDEX);
+    if(!r.ok) throw new Error('no index');
+    rilisData = await r.json();
+    if(!Array.isArray(rilisData) || !rilisData.length){ box.innerHTML='<div class="empty">Belum ada rilis pers.</div>'; return; }
+    rilisData.sort((a,b)=>(b.created||'').localeCompare(a.created||''));
+    box.innerHTML = rilisData.map((x,i)=>`
+      <div style="padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer" onclick="previewRilis(${i})">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <strong>${escapeHtml(x.title||x.file)}</strong>
+          <span class="bot-badge bot-pks">${escapeHtml(x.tone||'')}</span>
+        </div>
+        <div style="color:var(--muted);font-size:12px;margin-top:4px">${(x.created||'').slice(0,16).replace('T',' ')} · ${escapeHtml(x.topic||'')}</div>
+        <div style="color:var(--muted);font-size:12px;margin-top:4px">${escapeHtml((x.preview||'').slice(0,140))}</div>
+      </div>`).join('');
+  } catch(e){ box.innerHTML='<div class="empty">Belum ada rilis pers.</div>'; }
+}
+async function previewRilis(i) {
+  const x = rilisData[i];
+  const box = document.getElementById('rilisPreview');
+  box.style.display='block';
+  box.innerHTML = '<div class="loading">memuat pratinjau...</div>';
+  try {
+    const r = await fetch(RILIS_BASE + encodeURIComponent(x.file));
+    const md = await r.text();
+    const html = (window.marked && window.marked.parse) ? window.marked.parse(md) : ('<pre>'+escapeHtml(md)+'</pre>');
+    box.innerHTML = html + `<div style="margin-top:12px"><a class="bot-badge bot-pks" href="${RILIS_BASE}${encodeURIComponent(x.file)}" download>Unduh .md</a></div>`;
+  } catch(e){ box.innerHTML = '<div class="empty">Gagal memuat rilis.</div>'; }
+}
+
 load();
+loadRilis();
 </script>
 </body>
 </html>
