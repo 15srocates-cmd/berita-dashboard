@@ -34,6 +34,8 @@
   .bot-badge { font-size:11px; padding:2px 6px; border-radius:4px; }
   .bot-pks { background:#7c3aed33; color:#a78bfa; }
   .bot-skb { background:#0891b233; color:#22d3ee; }
+  .copy-btn { margin-left:8px; font-size:11px; padding:2px 8px; border-radius:4px; border:1px solid var(--border); background:#0b1220; color:var(--muted); cursor:pointer; vertical-align:middle; }
+  .copy-btn:hover { color:var(--text); border-color:var(--accent); }
   .empty { text-align:center; padding:40px; color:var(--muted); }
   .loading { text-align:center; padding:40px; color:var(--muted); }
 </style>
@@ -147,7 +149,7 @@ function render() {
     tb.innerHTML = data.map(a=>`<tr>
       <td>${(a.sent||'').slice(0,16).replace('T',' ')}</td>
       <td><span class="bot-badge ${botClass(a.bot)}">${botLabel(a.bot)}</span></td>
-      <td><a href="${a.link}" target="_blank" rel="noopener">${escapeHtml(a.title||'')}</a><br><span style="color:var(--muted);font-size:11px">${escapeHtml((a.summary||'').slice(0,120))}</span></td>
+      <td><a href="${escapeAttr(a.link)}" target="_blank" rel="noopener">${escapeHtml(a.title||'')}</a><button class="copy-btn" data-link="${escapeAttr(a.link)}" onclick="copyLink(this)">Salin link</button><br><span style="color:var(--muted);font-size:11px">${escapeHtml((a.summary||'').slice(0,120))}</span></td>
       <td>${escapeHtml(a.category||'-')}</td>
       <td>${escapeHtml(a.source||'-')}</td>
     </tr>`).join('');
@@ -179,6 +181,21 @@ function upsertChart(id,type,labels,data) {
 }
 
 function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escapeAttr(s){ return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function copyLink(btn){
+  const link = btn.dataset.link;
+  const ok = ()=>{ const old=btn.textContent; btn.textContent='Tersalin \u2713'; setTimeout(()=>{ btn.textContent=old; }, 1500); };
+  const fallback = ()=>{
+    const ta=document.createElement('textarea'); ta.value=link; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); ok(); } catch(e) { alert('Gagal menyalin: '+link); }
+    document.body.removeChild(ta);
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(link).then(ok).catch(fallback);
+  } else { fallback(); }
+}
 
 document.querySelectorAll('th[data-key]').forEach(th=>{
   th.addEventListener('click',()=>{ const k=th.dataset.key; if(sortKey===k) sortDir*=-1; else {sortKey=k;sortDir=-1;} render(); });
